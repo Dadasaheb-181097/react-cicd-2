@@ -1,32 +1,52 @@
 name: CI/CD
 
+# CI runs on every pull request and on main.
+# CD (deploy) runs only after a push to main, and only if the build job passed.
 on:
   push:
     branches: [main]
   pull_request:
 
-  permissions:
-    contents: read
-    pages: write
-    id-token: write
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
-  jobs:
-    build:
-      runs-on: ubantu-latest
-      steps:
-        - uses: actions/checkout@v4
-        - uses: actions/setup-node@v4
-          with:
-            node-version: 22
-            cache: npm
-        - run: npm ci
-        - run: npm test
-        - run: npm run build
-        - name: Upload site
-          if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-          uses: actions/upload-pages-artifact@v3
-          with:
-            path: dist
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Continuous Integration: install, test, build.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Hand the built site to the deploy job. Skipped on pull requests.
+      - name: Upload site
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  # Continuous Deployment: publish dist/ to GitHub Pages.
   deploy:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
